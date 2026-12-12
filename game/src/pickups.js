@@ -1,4 +1,5 @@
-// Placement of the brass key, the sluice valve and lantern-oil bottles.
+// Placement of the brass key, the sluice valve, lantern-oil bottles and
+// tide pearls (optional treasure tucked into dead ends and far corners).
 // Key and valve hide in far dead ends, so detouring for them is a real
 // risk/reward choice against the rising flood; oil bottles reward exploring.
 
@@ -9,7 +10,7 @@ function sameCell(a, b) {
   return a && b && a.x === b.x && a.y === b.y;
 }
 
-export function placePickups(maze, rng, start, exit) {
+export function placePickups(maze, rng, start, exit, pearlCount = 4) {
   const fromStart = bfsDistances(maze, start.x, start.y);
   const deadEnds = deadEndCells(maze)
     .filter((cell) => !sameCell(cell, start) && !sameCell(cell, exit))
@@ -46,9 +47,26 @@ export function placePickups(maze, rng, start, exit) {
     oils.push({ x: cell.x, y: cell.y, taken: false });
   }
 
+  // Tide pearls: remaining dead ends first, then far cells, spaced apart and
+  // never on top of the key, valve, exit or an oil bottle.
+  const pearlPool = deadEnds.slice(2).concat(shuffleInPlace(rng,
+    Array.from({ length: maze.cols * maze.rows }, (_, i) => ({
+      x: i % maze.cols,
+      y: Math.floor(i / maze.cols),
+    })).filter((cell) => fromStart[cellIndex(maze, cell.x, cell.y)] > 10)));
+  const pearls = [];
+  for (const cell of pearlPool) {
+    if (pearls.length >= pearlCount) break;
+    if (sameCell(cell, keyCell) || sameCell(cell, valveCell) || sameCell(cell, exit)) continue;
+    if (oils.some((oil) => sameCell(oil, cell))) continue;
+    if (pearls.some((pearl) => Math.abs(pearl.x - cell.x) + Math.abs(pearl.y - cell.y) < 4)) continue;
+    pearls.push({ x: cell.x, y: cell.y, taken: false });
+  }
+
   return {
     key: { x: keyCell.x, y: keyCell.y, taken: false, seen: false },
     valve: { x: valveCell.x, y: valveCell.y, used: false, seen: false },
     oils,
+    pearls,
   };
 }

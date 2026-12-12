@@ -73,6 +73,8 @@ export function createAudio() {
     deadEndThud() { tone(90, 0.22, { slideTo: 55, gain: 0.14 }); },
     doorOpen() { [523, 659, 784].forEach((f, i) => tone(f, 0.3, { type: 'triangle', gain: 0.1, delay: i * 0.1 })); },
     fanfare() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, 0.42, { type: 'triangle', gain: 0.12, delay: i * 0.16 })); },
+    pearlPickup() { [1318, 1760, 2349].forEach((f, i) => tone(f, 0.16, { type: 'sine', gain: 0.09, delay: i * 0.06 })); },
+    sentryHit() { noise(0.25, { freq: 700, gain: 0.16 }); tone(196, 0.3, { type: 'sawtooth', slideTo: 82, gain: 0.1 }); },
     ambientDrip() { tone(1400 + Math.random() * 600, 0.09, { slideTo: 700, gain: 0.018 }); },
   };
 }

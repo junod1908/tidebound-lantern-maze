@@ -8,13 +8,19 @@ export const PANEL = { x: 896, y: 24, width: 360, height: 616 };
 export const HINT_BAR = { x: 24, y: 652, width: 1232, height: 44 };
 export const CELL_PIXELS = 52;
 
-// Each depth is bigger, floods faster and burns lantern oil quicker, so the
-// same systems (flood, oil, key, sluice) press harder for a stated reason.
+// Five depths, each bigger than the last, flooding faster, burning lantern
+// oil quicker and patrolled by more, faster tide sentries — the same systems
+// (flood, oil, key, sluice, sentries, pearls) press harder for a stated reason.
 export const DEPTHS = [
-  { cols: 21, rows: 15, floodSpeed: 0.060, oilDrain: 0.50, name: 'Depth 1 — The Shallows' },
-  { cols: 27, rows: 19, floodSpeed: 0.076, oilDrain: 0.58, name: 'Depth 2 — The Sunken Halls' },
-  { cols: 33, rows: 23, floodSpeed: 0.092, oilDrain: 0.66, name: 'Depth 3 — The Drowned Vault' },
+  { cols: 21, rows: 15, floodSpeed: 0.050, oilDrain: 0.48, sentries: 1, sentrySpeed: 1.10, pearls: 4, name: 'Depth 1 — The Shallows' },
+  { cols: 25, rows: 17, floodSpeed: 0.062, oilDrain: 0.54, sentries: 2, sentrySpeed: 1.30, pearls: 5, name: 'Depth 2 — The Sunken Halls' },
+  { cols: 29, rows: 21, floodSpeed: 0.075, oilDrain: 0.60, sentries: 3, sentrySpeed: 1.50, pearls: 6, name: 'Depth 3 — The Crab Galleries' },
+  { cols: 33, rows: 23, floodSpeed: 0.088, oilDrain: 0.66, sentries: 4, sentrySpeed: 1.70, pearls: 7, name: 'Depth 4 — The Drowned Vault' },
+  { cols: 37, rows: 27, floodSpeed: 0.102, oilDrain: 0.72, sentries: 6, sentrySpeed: 1.90, pearls: 8, name: 'Depth 5 — The Keeper\'s Deep' },
 ];
+export const TOTAL_PEARLS = DEPTHS.reduce((sum, d) => sum + d.pearls, 0);
+export const SENTRY_OIL_STEAL = 18; // lantern oil lost on sentry contact
+export const SENTRY_TIME_PENALTY = 5; // seconds added on sentry contact
 
 export const PLAYER_RADIUS = 0.27; // in cell units
 export const WALK_SPEED = 4.15; // cells per second
@@ -41,8 +47,12 @@ export const COLORS = {
   waterDeep: 'rgba(10, 64, 140, 0.72)',
   gold: '#ffc93c',
   goldDark: '#b97e10',
-  cloak: '#f26d1d',
-  cloakDark: '#c24e0e',
+  cloak: '#e0113a', // crimson — never confused with the golden exit
+  cloakDark: '#8f021d',
+  sentry: '#7b2ff7', // violet tide-crab shell
+  sentryDark: '#4a148c',
+  sentryClaw: '#ff7ad9',
+  pearl: '#ffeef7',
   danger: '#ff5a4e',
   oil: '#ffb03a',
 };

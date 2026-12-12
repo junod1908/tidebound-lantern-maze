@@ -1,16 +1,18 @@
 // Tidebound Lantern — boot, game state and the main loop. You are the
-// orange-hooded lantern keeper escaping a flooding stone maze across three
+// crimson-hooded lantern keeper escaping a flooding stone maze across five
 // depths: reach the golden EXIT door before the water, spending lantern oil
-// as you go, detouring for the brass key (shortcut gate) and the sluice
-// valve (drains the flood) when the risk is worth it.
+// as you go, dodging violet tide sentries that steal oil on contact,
+// gathering tide pearls, and detouring for the brass key (shortcut gate)
+// and the sluice valve (drains the flood) when the risk is worth it.
 //
 // ?seed=N fixes the mazes. ?shot=1..4 stages a frozen screenshot scene.
 
-import { ARENA, CELL_PIXELS, DEPTHS, OIL_PER_BOTTLE, SUBMERGED_LIMIT, SWEEP_TIME_PENALTY, VIEW } from './config.js';
+import { ARENA, CELL_PIXELS, DEPTHS, OIL_PER_BOTTLE, SENTRY_OIL_STEAL, SENTRY_TIME_PENALTY, SUBMERGED_LIMIT, SWEEP_TIME_PENALTY, TOTAL_PEARLS, VIEW } from './config.js';
 import { createRng } from './rng.js';
 import { bfsPath, cellDegree, cellIndex, chooseStartAndExit, generateMaze, placeShortcutGate } from './maze.js';
 import { createFlood, drainFlood, isFullySubmerged, isInWater, updateFlood } from './flood.js';
 import { placePickups } from './pickups.js';
+import { placeSentries, updateSentries } from './sentries.js';
 import { createPlayer, placePlayerAtCell, updatePlayerMovement } from './player.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
@@ -59,6 +61,11 @@ const state = {
   key: { x: 0, y: 0, taken: false, seen: false },
   valve: { x: 0, y: 0, used: false, seen: false },
   oils: [],
+  pearls: [],
+  sentries: [],
+  pearlsCollected: 0,
+  sentryHits: 0,
+  sentryInvuln: 0,
   player: createPlayer(0, 0),
   camera: { x: 0, y: 0 },
   explored: new Uint8Array(0),
@@ -123,10 +130,14 @@ function loadDepth(depthIndex) {
   state.start = start;
   state.exit = exit;
   state.gate = placeShortcutGate(state.maze, rng, start, exit);
-  const pickups = placePickups(state.maze, rng, start, exit);
+  const pickups = placePickups(state.maze, rng, start, exit, config.pearls);
   state.key = pickups.key;
   state.valve = pickups.valve;
   state.oils = pickups.oils;
+  state.pearls = pickups.pearls;
+  state.sentries = placeSentries(state.maze, rng, start, exit,
+    config.sentries, config.sentrySpeed, [pickups.key, pickups.valve]);
+  state.sentryInvuln = 0;
   state.explored = new Uint8Array(config.cols * config.rows);
   state.seenDeadEnds = new Set();
   state.flood = createFlood(config.rows, config.floodSpeed);
@@ -140,7 +151,7 @@ function loadDepth(depthIndex) {
   state.player.facing = 1;
   markExploredAroundPlayer();
   snapCamera();
-  state.banner = { title: config.name, subtitle: 'Reach the golden EXIT door. Outrun the flood!' };
+  state.banner = { title: config.name, subtitle: 'Reach the golden EXIT. Dodge the tide sentries!' };
   state.bannerAlpha = 1;
   state.bannerAge = 0;
   announce(`${config.name}. Reach the golden exit door before the flood.`);
@@ -151,6 +162,8 @@ function resetRun() {
   state.steps = 0;
   state.bottles = 0;
   state.sweeps = 0;
+  state.pearlsCollected = 0;
+  state.sentryHits = 0;
   state.oil = 100;
   state.mode = 'play';
   state.winAge = 0;
@@ -252,6 +265,16 @@ function collectPickups() {
     burstParticles(state.key.x + 0.5, state.key.y + 0.5, 16, '#ffc93c');
     addFloater(state.player.x, state.player.y - 1.1, 'Brass key! Find the locked gate', '#ffc93c');
   }
+  for (const pearl of state.pearls) {
+    if (!pearl.taken && distanceToCellCentre(pearl) < 0.58) {
+      pearl.taken = true;
+      state.pearlsCollected += 1;
+      audio.pearlPickup();
+      burstParticles(pearl.x + 0.5, pearl.y + 0.5, 16, '#ffd7ef');
+      addFloater(state.player.x, state.player.y - 1.1,
+        `Tide pearl! ${state.pearlsCollected} / ${TOTAL_PEARLS}`, '#ffd7ef');
+    }
+  }
   for (const oil of state.oils) {
     if (!oil.taken && distanceToCellCentre(oil) < 0.58) {
       oil.taken = true;
@@ -261,6 +284,37 @@ function collectPickups() {
       burstParticles(oil.x + 0.5, oil.y + 0.5, 12, '#ffb03a');
       addFloater(state.player.x, state.player.y - 1.1, `+${OIL_PER_BOTTLE} lantern oil`, '#ffb03a');
     }
+  }
+}
+
+// A tide sentry's claw lands: it steals lantern oil, the clock jumps, and
+// the keeper is knocked back down the corridor. A short invulnerable window
+// plus the sentry's own stun make escape always possible — the cost is
+// real, never a death spiral.
+function checkSentryContact() {
+  if (state.sentryInvuln > 0) return;
+  for (const sentry of state.sentries) {
+    const dx = state.player.x - sentry.x;
+    const dy = state.player.y - sentry.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist >= 0.58) continue;
+    state.sentryHits += 1;
+    state.oil = Math.max(0, state.oil - SENTRY_OIL_STEAL);
+    state.timer += SENTRY_TIME_PENALTY;
+    state.sentryInvuln = 2.5;
+    sentry.stun = 1.6;
+    const push = dist > 0.01 ? 5.2 / dist : 5.2;
+    state.player.knockX = (dist > 0.01 ? dx * push : 5.2);
+    state.player.knockY = (dist > 0.01 ? dy * push : 0);
+    state.path = [];
+    state.shake = 0.6;
+    state.flicker = 0.8;
+    audio.sentryHit();
+    burstParticles(state.player.x, state.player.y, 20, '#c86bff', 2.0);
+    addFloater(state.player.x, state.player.y - 1.1,
+      `Tide sentry! -${SENTRY_OIL_STEAL} oil, +${SENTRY_TIME_PENALTY}s`, '#e3b3ff');
+    announce('A tide sentry stole lantern oil.');
+    return;
   }
 }
 
@@ -405,6 +459,9 @@ function update(dt) {
     }
   }
 
+  updateSentries(state.sentries, state.maze, state.gate, dt);
+  state.sentryInvuln = Math.max(0, state.sentryInvuln - dt);
+  checkSentryContact();
   collectPickups();
   refreshPrompt();
 
@@ -458,6 +515,19 @@ function publishGameSummary() {
     floodSurface: Math.round(state.flood.surface * 100) / 100,
     exploredCells: exploredCount,
     totalCells: state.maze.cols * state.maze.rows,
+    depthsTotal: DEPTHS.length,
+    pearls: state.pearlsCollected,
+    pearlsTotal: TOTAL_PEARLS,
+    pearlsInDepth: state.pearls.filter((p) => !p.taken).map((p) => ({ x: p.x, y: p.y })),
+    sentryHits: state.sentryHits,
+    camera: { x: state.camera.x, y: state.camera.y },
+    mazeCols: state.maze.cols,
+    mazeRows: state.maze.rows,
+    mazeWalls: Array.from(state.maze.walls),
+    gate: state.gate ? { ax: state.gate.ax, ay: state.gate.ay, bx: state.gate.bx, by: state.gate.by, open: state.gate.open } : null,
+    sentries: state.sentries.map((s) => ({
+      x: Math.round(s.x * 100) / 100, y: Math.round(s.y * 100) / 100, stun: Math.round(s.stun * 10) / 10,
+    })),
   };
 }
 

@@ -17,6 +17,8 @@ export function createPlayer(cellX, cellY) {
     cellX,
     cellY,
     strideAccumulator: 0,
+    knockX: 0, // sentry knockback velocity (cells/sec), decays fast
+    knockY: 0,
   };
 }
 
@@ -43,6 +45,18 @@ export function updatePlayerMovement(player, maze, gate, desired, { sprinting, i
   if (Math.abs(player.vx) < 0.02) player.vx = 0;
   if (Math.abs(player.vy) < 0.02) player.vy = 0;
 
+  // Sentry knockback shoves the keeper before voluntary movement applies.
+  if (player.knockX !== 0 || player.knockY !== 0) {
+    const kRects = wallRectsNear(maze, Math.floor(player.x), Math.floor(player.y), gate);
+    const kx = player.x + player.knockX * dt;
+    if (!circleHitsRects(kx, player.y, PLAYER_RADIUS, kRects)) player.x = kx;
+    const ky = player.y + player.knockY * dt;
+    if (!circleHitsRects(player.x, ky, PLAYER_RADIUS, kRects)) player.y = ky;
+    const decay = Math.exp(-7 * dt);
+    player.knockX *= decay;
+    player.knockY *= decay;
+    if (Math.hypot(player.knockX, player.knockY) < 0.15) { player.knockX = 0; player.knockY = 0; }
+  }
   const rects = wallRectsNear(maze, Math.floor(player.x), Math.floor(player.y), gate);
   const nextX = player.x + player.vx * dt;
   if (!circleHitsRects(nextX, player.y, PLAYER_RADIUS, rects)) player.x = nextX;

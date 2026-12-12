@@ -1,9 +1,10 @@
 // Deterministic screenshot staging behind ?shot=1..4 (with ?seed=). Each shot
 // freezes the timer and flood and poses a real mid-game state:
-//   1 cover — Depth 2 mid-run: keeper, dry golden EXIT, flood below, gate/key
+//   1 cover — Depth 3 mid-run: crimson keeper, dry golden EXIT, flood below,
+//             a violet tide sentry patrolling the same frame, pearls counted
 //   2 start — Depth 1 entrance: keeper, goal, controls and threat readable
-//   3 sluice — Depth 3 at the valve, key in hand, prompt showing
-//   4 win   — escape statistics screen
+//   3 sluice — Depth 4 at the valve, key in hand, sentry closing in
+//   4 win   — dawn escape screen with the full run tally
 // Flood levels are set as a fraction of the maze height, exactly what the
 // HUD gauge reports, so gauge, minimap line and visible water always agree.
 // The boot code attaches loadDepth/snapCamera to the state.
@@ -86,25 +87,31 @@ function chooseCoverPose(state, path) {
     : null;
   let best = null;
   let bestScore = -Infinity;
-  const from = Math.floor(path.length * 0.22);
-  const to = Math.floor(path.length * 0.85);
+  const from = Math.floor(path.length * 0.12);
+  const to = Math.floor(path.length * 0.94);
   for (let i = from; i <= to; i += 1) {
     const cell = path[i];
     const cam = cameraCellsFor(state, cell);
     const viewBottom = cam.y + ARENA.height / CELL_PIXELS;
     // EXIT door and its label fully in frame, dry above the waterline.
-    if (!inView(state, cam, state.exit.x + 0.5, state.exit.y + 0.5, 0.55)) continue;
-    if (state.exit.y - 0.35 < cam.y - 0.1) continue; // label clamp keeps the pill in frame
+    // The whole door + EXIT pill must sit inside the frame, not clipped
+    // under the compass at a corner.
+    const exitViewX = state.exit.x + 0.5 - cam.x;
+    const exitViewY = state.exit.y + 0.5 - cam.y;
+    if (exitViewX < 0.9 || exitViewX > ARENA.width / CELL_PIXELS - 0.9) continue;
+    if (exitViewY < 1.1 || exitViewY > ARENA.height / CELL_PIXELS - 0.9) continue;
+    // EXIT label pill is clamped into frame by the renderer, even at row 0.
     if (state.exit.y + 1 > surface - 1) continue;
     // Keeper dry, flood surface visible below/behind them.
     const gap = surface - (cell.y + 0.5);
-    if (gap < 0.9 || gap > 3.4) continue;
+    if (gap < 0.9 || gap > 4.8) continue;
     if (surface > viewBottom - 0.35) continue;
     const gateVisible = Boolean(gateMid && inView(state, cam, gateMid.x, gateMid.y, 0.85));
     const keyVisible = inView(state, cam, state.key.x + 0.5, state.key.y + 0.5, 0.6);
-    if (!gateVisible && !keyVisible) continue;
+    // Gate/key are a bonus now — the staged tide sentry is the second
+    // headline in frame, so the EXIT + flood + keeper trio decides.
     let score = (gateVisible ? 30 : 0) + (keyVisible ? 12 : 0);
-    score -= Math.abs(gap - 1.9) * 6; // water close behind, not touching
+    score -= Math.abs(gap - 2.4) * 6; // water close behind, not touching
     score -= Math.abs(i / path.length - 0.55) * 10; // mid-run feel
     score -= Math.hypot(cell.x - state.exit.x, cell.y - state.exit.y) < 3 ? 25 : 0;
     if (score > bestScore) {
@@ -113,6 +120,21 @@ function chooseCoverPose(state, path) {
     }
   }
   return best;
+}
+
+// Pose the first sentry on a real corridor cell near the keeper (its patrol
+// route stays genuine; only the frozen frame is staged).
+function poseSentry(state, cell) {
+  if (!state.sentries.length || !cell) return;
+  const sentry = state.sentries[0];
+  sentry.x = cell.x + 0.5;
+  sentry.y = cell.y + 0.5;
+  sentry.cellX = cell.x;
+  sentry.cellY = cell.y;
+  sentry.path = [];
+  sentry.stun = 0;
+  sentry.facing = cell.x >= state.player.x ? -1 : 1;
+  markRadius(state, cell.x, cell.y, 1.6);
 }
 
 export function stageShot(state, shotNumber) {
@@ -132,13 +154,13 @@ export function stageShot(state, shotNumber) {
     setFloodFraction(state, 0.08); // water just entering below the entrance
     markRadius(state, state.start.x, state.start.y, 2.4);
     posePlayer(state, state.start);
-    state.banner = { title: 'Depth 1 — The Shallows', subtitle: 'Reach the golden EXIT door. Outrun the flood!' };
+    state.banner = { title: 'Depth 1 — The Shallows', subtitle: 'Reach the golden EXIT. Dodge the tide sentries!' };
     state.bannerAlpha = 1;
     return;
   }
 
   if (shotNumber === 3) {
-    state.loadDepth(2);
+    state.loadDepth(3);
     state.bannerAlpha = 0;
     const neighbours = openNeighbours(state.maze, state.valve.x, state.valve.y, state.gate);
     // Stand on the highest neighbour: dry side of the valve, flood below.
@@ -151,25 +173,44 @@ export function stageShot(state, shotNumber) {
     state.key.seen = true;
     state.valve.seen = true;
     state.hasKey = true;
-    state.timer = 214;
-    state.steps = 286;
+    state.timer = 264;
+    state.steps = 341;
     state.bottles = 5;
+    state.pearlsCollected = 9;
+    state.sentryHits = 1;
     state.oil = 48;
     posePlayer(state, stand);
-    setFloodFraction(state, 0.55); // over half the vault is under water
+    state.player.x -= 0.34; // beside the valve, so YOU never covers its wheel
+    state.player.y += 0.3;
+    state.snapCamera();
+    // A sentry closing in down the same corridor sells the sluice decision.
+    for (const back of [6, 5, 7, 4, 8]) {
+      const sentryCell = path[Math.max(0, path.length - back)];
+      if (sentryCell && Math.hypot(sentryCell.x - stand.x, sentryCell.y - stand.y) >= 3
+        && !(sentryCell.x === state.valve.x && sentryCell.y === state.valve.y)) {
+        poseSentry(state, sentryCell);
+        break;
+      }
+    }
+    // Waterline just below the keeper: the valve, sentry and prompt all read
+    // in dry light with the flood visibly arriving underneath.
+    state.flood.surface = stand.y + 2.1;
+    state.flood.graceSeconds = 0;
     state.prompt = 'Press E — turn sluice valve (drains the flood)';
     sprinkleParticles(state, 7, '#57d7ff');
     return;
   }
 
   if (shotNumber === 4) {
-    state.loadDepth(2);
+    state.loadDepth(4);
     state.bannerAlpha = 0;
     const path = bfsPath(state.maze, state.start.x, state.start.y, state.exit.x, state.exit.y, state.gate);
     markExploredAlongPath(state, path, path.length - 1, 2.4);
-    state.timer = 238;
-    state.steps = 412;
-    state.bottles = 7;
+    state.timer = 412;
+    state.steps = 618;
+    state.bottles = 9;
+    state.pearlsCollected = 21;
+    state.sentryHits = 2;
     state.sweeps = 1;
     state.oil = 55;
     state.hasKey = true;
@@ -182,14 +223,24 @@ export function stageShot(state, shotNumber) {
     return;
   }
 
-  // Shot 1 (cover): Depth 2 mid-run, flood at 38% chasing from below, the
-  // dry EXIT door and the locked gate (or key) in the same frame.
-  state.loadDepth(1);
+  // Shot 1 (cover): Depth 3 mid-run, flood at 38% chasing from below, the
+  // dry EXIT door, the locked gate (or key) and a patrolling tide sentry
+  // all in the same frame — every headline system visible at once.
+  state.loadDepth(2);
   state.bannerAlpha = 0;
-  setFloodFraction(state, 0.38);
   const path = bfsPath(state.maze, state.start.x, state.start.y, state.exit.x, state.exit.y, state.gate);
-  const pose = chooseCoverPose(state, path)
-    || { index: Math.floor(path.length * 0.52), gateVisible: false, keyVisible: false };
+  // Try several flood heights until one frame holds keeper + dry EXIT +
+  // visible waterline together; the gauge reports whichever was chosen.
+  let pose = null;
+  for (const fraction of [0.38, 0.45, 0.32, 0.5, 0.26, 0.56]) {
+    setFloodFraction(state, fraction);
+    pose = chooseCoverPose(state, path);
+    if (pose) break;
+  }
+  if (!pose) {
+    setFloodFraction(state, 0.38);
+    pose = { index: Math.floor(path.length * 0.52), gateVisible: false, keyVisible: false };
+  }
   // Grow the mapped area until the minimap reads roughly half explored.
   for (let radius = 1.3; radius <= 3.3 && exploredFraction(state) < 0.44; radius += 0.25) {
     markExploredAlongPath(state, path, pose.index, radius);
@@ -211,10 +262,28 @@ export function stageShot(state, shotNumber) {
     state.hasKey = false;
     markRadius(state, state.key.x, state.key.y, 1.3);
   }
-  state.timer = 96;
-  state.steps = 143;
-  state.bottles = 2;
+  state.timer = 171;
+  state.steps = 238;
+  state.bottles = 3;
+  state.pearlsCollected = 7;
+  state.sentryHits = 1;
   state.oil = 62;
   posePlayer(state, path[pose.index]);
+  // Stage the nearest sentry a few corridor cells ahead of the keeper, in
+  // frame and unmistakable, plus mark a pearl cell explored for the map.
+  const cam = cameraCellsFor(state, path[pose.index]);
+  let sentryCell = null;
+  for (const offset of [4, 5, 3, 6, -4, -5, 7, -3]) {
+    const cell = path[pose.index + offset];
+    if (cell && inView(state, cam, cell.x + 0.5, cell.y + 0.5, 0.7)
+      && Math.hypot(cell.x - path[pose.index].x, cell.y - path[pose.index].y) >= 2.2) {
+      sentryCell = cell;
+      break;
+    }
+  }
+  poseSentry(state, sentryCell);
+  const visiblePearl = state.pearls.find((pearl) => !pearl.taken
+    && inView(state, cam, pearl.x + 0.5, pearl.y + 0.5, 0.6));
+  if (visiblePearl) markRadius(state, visiblePearl.x, visiblePearl.y, 1.2);
   sprinkleParticles(state, 8, '#ffd76e');
 }

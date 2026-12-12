@@ -1,7 +1,9 @@
-// Drawing the maze arena: sand floors, teal stone walls, the rising flood,
-// the golden exit door, key/valve/gate/oil, and the orange-hooded lantern
-// keeper. Ambient light keeps the whole maze readable; the lantern adds a
-// warm pool of light on top instead of hiding anything in darkness.
+// Drawing the maze arena: varied stone floors, teal capped walls with
+// torches and kelp, the rising flood, the golden exit door with light rays,
+// key/valve/gate/oil, tide pearls, violet tide sentries, and the
+// crimson-hooded lantern keeper (crimson vs gold can never be confused).
+// Only EXIT and YOU carry in-world labels; every other object reads by icon,
+// glow and the side-panel legend. Ambient light keeps the maze readable.
 
 import { ARENA, CELL_PIXELS, COLORS } from './config.js';
 import { DIR_EAST, DIR_NORTH, DIR_SOUTH, DIR_WEST, cellIndex } from './maze.js';
@@ -59,15 +61,59 @@ function drawFloorsAndWalls(ctx, state, view) {
   for (let cy = view.top; cy <= view.bottom; cy += 1) {
     for (let cx = view.left; cx <= view.right; cx += 1) {
       if (cx < 0 || cy < 0 || cx >= maze.cols || cy >= maze.rows) continue;
-      ctx.fillStyle = (cx + cy) % 2 === 0 ? COLORS.floorA : COLORS.floorB;
+      const hash = ((cx * 73856093) ^ (cy * 19349663) ^ (state.depthIndex * 83492791)) >>> 0;
+      const shade = ['#dcc79e', '#d9c49a', '#d2ba8a', '#cdb586', '#c6ac7c'][hash % 5];
+      ctx.fillStyle = shade;
       ctx.fillRect(cx * CELL_PIXELS, cy * CELL_PIXELS, CELL_PIXELS, CELL_PIXELS);
-      // A few deterministic pebbles so corridors do not look flat.
-      const hash = ((cx * 73856093) ^ (cy * 19349663)) >>> 0;
-      ctx.fillStyle = 'rgba(120, 96, 58, 0.35)';
+      // Stone tile seams, offset per cell so the floor reads as laid slabs.
+      ctx.strokeStyle = 'rgba(122, 96, 58, 0.28)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx * CELL_PIXELS, cy * CELL_PIXELS + 17 + (hash % 7));
+      ctx.lineTo(cx * CELL_PIXELS + CELL_PIXELS, cy * CELL_PIXELS + 17 + (hash % 7));
+      ctx.moveTo(cx * CELL_PIXELS + 15 + ((hash >> 4) % 20), cy * CELL_PIXELS);
+      ctx.lineTo(cx * CELL_PIXELS + 15 + ((hash >> 4) % 20), cy * CELL_PIXELS + CELL_PIXELS);
+      ctx.stroke();
+      // Pebbles, a crack on some slabs, damp moss in the corners of others.
+      ctx.fillStyle = 'rgba(120, 96, 58, 0.4)';
       ctx.beginPath();
       ctx.arc(cx * CELL_PIXELS + 10 + (hash % 32), cy * CELL_PIXELS + 12 + ((hash >> 5) % 28), 2.4, 0, Math.PI * 2);
       ctx.arc(cx * CELL_PIXELS + 14 + ((hash >> 9) % 26), cy * CELL_PIXELS + 30 + ((hash >> 13) % 14), 1.8, 0, Math.PI * 2);
       ctx.fill();
+      if (hash % 4 === 0) {
+        ctx.strokeStyle = 'rgba(90, 70, 44, 0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        const kx = cx * CELL_PIXELS + 8 + (hash % 18);
+        const ky = cy * CELL_PIXELS + 8 + ((hash >> 6) % 14);
+        ctx.moveTo(kx, ky);
+        ctx.lineTo(kx + 9, ky + 8);
+        ctx.lineTo(kx + 5, ky + 17);
+        ctx.lineTo(kx + 14, ky + 26);
+        ctx.stroke();
+      }
+      if (hash % 3 === 0) {
+        ctx.fillStyle = 'rgba(46, 120, 84, 0.30)';
+        ctx.beginPath();
+        ctx.ellipse(cx * CELL_PIXELS + 7, cy * CELL_PIXELS + CELL_PIXELS - 6, 11, 5.5, 0.4, 0, Math.PI * 2);
+        ctx.ellipse(cx * CELL_PIXELS + CELL_PIXELS - 8, cy * CELL_PIXELS + 7, 9, 4.6, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Kelp tufts swaying in the damp corners of a few corridors.
+      if (hash % 6 === 2) {
+        ctx.strokeStyle = 'rgba(24, 130, 96, 0.75)';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        for (let blade = -1; blade <= 1; blade += 1) {
+          ctx.beginPath();
+          const bx = cx * CELL_PIXELS + CELL_PIXELS - 9 + blade * 5;
+          const by = cy * CELL_PIXELS + CELL_PIXELS - 4;
+          ctx.moveTo(bx, by);
+          ctx.quadraticCurveTo(bx + blade * 3, by - 11, bx + blade * 6, by - 19 - (hash % 5));
+          ctx.stroke();
+        }
+        ctx.lineCap = 'butt';
+      }
     }
   }
   // Entrance marker.
@@ -93,9 +139,44 @@ function drawFloorsAndWalls(ctx, state, view) {
         ctx.fillRect(sx, sy + 3, sw, sh);
         ctx.fillStyle = COLORS.wall;
         ctx.fillRect(sx, sy, sw, sh);
-        ctx.fillStyle = COLORS.wallTop;
-        if (sw > sh) ctx.fillRect(sx, sy, sw, 5);
-        else ctx.fillRect(sx, sy, 5, sh);
+        // Bright cap stone along the top edge, brick joints across the face.
+        ctx.fillStyle = '#2a93a6';
+        if (sw > sh) ctx.fillRect(sx, sy, sw, 6);
+        else ctx.fillRect(sx, sy, 6, sh);
+        ctx.fillStyle = 'rgba(255,255,255,0.20)';
+        if (sw > sh) ctx.fillRect(sx, sy, sw, 2);
+        else ctx.fillRect(sx, sy, 2, sh);
+        ctx.strokeStyle = 'rgba(6, 40, 50, 0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        if (sw > sh) {
+          for (let bx = sx + 18; bx < sx + sw - 6; bx += 26) { ctx.moveTo(bx, sy + 6); ctx.lineTo(bx, sy + sh); }
+        } else {
+          for (let by = sy + 18; by < sy + sh - 6; by += 26) { ctx.moveTo(sx + 6, by); ctx.lineTo(sx + sw, by); }
+        }
+        ctx.stroke();
+      }
+      // A wall torch on roughly one cell in nine: warm dot + halo that makes
+      // the stonework feel inhabited without hiding the maze.
+      const torchHash = ((cx * 2654435761) ^ (cy * 40503)) >>> 0;
+      if (torchHash % 9 === 0 && (bits & DIR_NORTH)) {
+        const tx = px + CELL_PIXELS / 2;
+        const ty = py + 7;
+        const halo = ctx.createRadialGradient(tx, ty, 2, tx, ty, 34);
+        halo.addColorStop(0, 'rgba(255, 170, 60, 0.5)');
+        halo.addColorStop(1, 'rgba(255, 170, 60, 0)');
+        ctx.fillStyle = halo;
+        ctx.fillRect(tx - 34, ty - 34, 68, 68);
+        ctx.fillStyle = '#4a2f10';
+        ctx.fillRect(tx - 2, ty, 4, 9);
+        ctx.fillStyle = '#ffb03a';
+        ctx.beginPath();
+        ctx.ellipse(tx, ty - 3, 4.2, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff3c4';
+        ctx.beginPath();
+        ctx.ellipse(tx, ty - 2, 2, 3.6, 0, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }
@@ -109,6 +190,21 @@ function drawExitDoor(ctx, state, timeSeconds) {
   glow.addColorStop(1, 'rgba(255, 201, 60, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(cx - 76, baseY - 102, 152, 152);
+  // Slow-turning light rays spilling from the door: the way out advertises
+  // itself across the room, in gold that nothing else in the maze uses.
+  ctx.save();
+  ctx.translate(cx, baseY - 26);
+  ctx.rotate(Math.sin(timeSeconds * 0.35) * 0.22);
+  ctx.fillStyle = 'rgba(255, 214, 110, 0.16)';
+  for (const angle of [-2.5, -1.85, -1.2, -0.55]) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(angle - 0.13) * 118, Math.sin(angle - 0.13) * 118);
+    ctx.lineTo(Math.cos(angle + 0.13) * 118, Math.sin(angle + 0.13) * 118);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
   // Arched golden door.
   ctx.fillStyle = COLORS.goldDark;
   ctx.beginPath();
@@ -182,7 +278,6 @@ function drawGate(ctx, state) {
     ctx.fillRect(-1.6, -2, 3.2, 7);
   }
   ctx.restore();
-  if (!gate.open) propLabel(ctx, state, 'LOCKED GATE', midX, midY - 34, 15, COLORS.gold, midX, midY);
 }
 
 function drawValve(ctx, state, timeSeconds) {
@@ -214,12 +309,16 @@ function drawValve(ctx, state, timeSeconds) {
   ctx.beginPath();
   ctx.arc(cx, cy, 4, 0, Math.PI * 2);
   ctx.fill();
-  // Label flips below the valve when the keeper stands above it, so the
-  // keeper's body never covers the word.
-  const keeperAbove = state.player.y < valve.y - 0.2
-    && Math.abs(state.player.x - (valve.x + 0.5)) < 1.2;
-  propLabel(ctx, state, valve.used ? 'SLUICE USED' : 'SLUICE',
-    cx, keeperAbove ? cy + 32 : cy - 30, 15, '#57d7ff', cx, cy);
+  // No in-world label: the coral wheel + cyan glow read as the sluice, and
+  // the contextual prompt names it when the keeper stands beside it.
+  if (!valve.used) {
+    const pulse = 24 + Math.sin(timeSeconds * 3) * 3;
+    ctx.strokeStyle = 'rgba(87, 215, 255, 0.55)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, pulse, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 }
 
 function drawKeyAndOil(ctx, state, timeSeconds) {
@@ -244,7 +343,6 @@ function drawKeyAndOil(ctx, state, timeSeconds) {
     ctx.moveTo(cx + 17, cy);
     ctx.lineTo(cx + 17, cy + 10);
     ctx.stroke();
-    propLabel(ctx, state, 'KEY', cx, cy - 26, 15, COLORS.gold, cx, cy);
   }
   for (const oil of state.oils) {
     if (oil.taken) continue;
@@ -267,6 +365,166 @@ function drawKeyAndOil(ctx, state, timeSeconds) {
     ctx.beginPath();
     ctx.ellipse(cx, cy - 26 + Math.sin(timeSeconds * 6 + oil.y) * 1.2, 3.4, 5.4, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+}
+
+// Tide pearls: an open shell with a glowing pearl — optional treasure that
+// rewards the dead-end detour the flood is trying to talk you out of.
+function drawPearls(ctx, state, timeSeconds) {
+  for (const pearl of state.pearls) {
+    if (pearl.taken) continue;
+    const cx = (pearl.x + 0.5) * CELL_PIXELS;
+    const cy = (pearl.y + 0.58) * CELL_PIXELS;
+    const glow = ctx.createRadialGradient(cx, cy - 6, 2, cx, cy - 6, 36);
+    glow.addColorStop(0, 'rgba(255, 215, 239, 0.65)');
+    glow.addColorStop(1, 'rgba(255, 215, 239, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - 38, cy - 44, 76, 76);
+    // Shell halves.
+    ctx.fillStyle = '#8e5aa8';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 4, 16, 9, 0, 0, Math.PI);
+    ctx.fill();
+    ctx.fillStyle = '#b07cc6';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - 9, 15, 8, -0.35, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1.6;
+    for (let rib = -2; rib <= 2; rib += 1) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 3);
+      ctx.lineTo(cx + rib * 7, cy + 11);
+      ctx.stroke();
+    }
+    // The pearl itself, bobbing gently.
+    const py = cy - 5 + Math.sin(timeSeconds * 2.8 + pearl.x * 1.7) * 2;
+    const pearlGrad = ctx.createRadialGradient(cx - 3, py - 3, 1, cx, py, 10);
+    pearlGrad.addColorStop(0, '#ffffff');
+    pearlGrad.addColorStop(0.6, COLORS.pearl);
+    pearlGrad.addColorStop(1, '#e8a7c8');
+    ctx.fillStyle = pearlGrad;
+    ctx.beginPath();
+    ctx.arc(cx, py, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.beginPath();
+    ctx.arc(cx - 3, py - 3.5, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// Tide sentries: big violet tide-crabs with snapping claws, eye stalks and
+// scuttling legs. Drawn larger than the keeper and in a colour nothing else
+// uses, so the moving hazard reads instantly — even in a thumbnail.
+function drawSentries(ctx, state, timeSeconds) {
+  for (const sentry of state.sentries) {
+    const cx = sentry.x * CELL_PIXELS;
+    const cy = sentry.y * CELL_PIXELS;
+    const stunned = sentry.stun > 0;
+    const scuttle = stunned ? 0 : Math.sin(sentry.legPhase) * 3;
+    // Danger halo (pulses faster when the keeper is close).
+    const near = Math.hypot(state.player.x - sentry.x, state.player.y - sentry.y) < 2.6;
+    const haloR = 40 + Math.sin(timeSeconds * (near ? 9 : 4)) * 5;
+    const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, haloR);
+    halo.addColorStop(0, near ? 'rgba(255, 70, 90, 0.42)' : 'rgba(160, 80, 255, 0.34)');
+    halo.addColorStop(1, 'rgba(160, 80, 255, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(cx - haloR, cy - haloR, haloR * 2, haloR * 2);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(sentry.facing * 1.12, 1.12);
+    // Shadow.
+    ctx.fillStyle = 'rgba(0,0,0,0.30)';
+    ctx.beginPath();
+    ctx.ellipse(0, 17, 21, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Legs: three a side, alternating scuttle.
+    ctx.strokeStyle = COLORS.sentryDark;
+    ctx.lineWidth = 4.4;
+    ctx.lineCap = 'round';
+    for (const side of [-1, 1]) {
+      for (let leg = 0; leg < 3; leg += 1) {
+        const lift = ((leg % 2 === 0) === (scuttle > 0)) ? 4 : 0;
+        ctx.beginPath();
+        ctx.moveTo(side * 13, 4 + leg * 5);
+        ctx.lineTo(side * 24, 10 + leg * 5 - lift);
+        ctx.lineTo(side * 27, 19 - lift);
+        ctx.stroke();
+      }
+    }
+    ctx.lineCap = 'butt';
+    // Shell.
+    const shell = ctx.createRadialGradient(-5, -9, 3, 0, 0, 26);
+    shell.addColorStop(0, '#b45cff');
+    shell.addColorStop(0.65, COLORS.sentry);
+    shell.addColorStop(1, COLORS.sentryDark);
+    ctx.fillStyle = shell;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 22, 16.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, -2, 14, 9.5, 0, Math.PI * 1.08, Math.PI * 1.92);
+    ctx.stroke();
+    // Shell spikes.
+    ctx.fillStyle = COLORS.sentryDark;
+    for (const sx of [-14, -5, 5, 14]) {
+      ctx.beginPath();
+      ctx.moveTo(sx - 4, -12);
+      ctx.lineTo(sx, -21 - Math.abs(sx) * 0.12);
+      ctx.lineTo(sx + 4, -12);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Big snapping claws out front.
+    const snap = stunned ? 0.25 : 0.45 + Math.abs(Math.sin(timeSeconds * 5.2 + sentry.homeX)) * 0.5;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(21, side * 12);
+      ctx.rotate(side * 0.5);
+      ctx.fillStyle = COLORS.sentryClaw;
+      ctx.strokeStyle = COLORS.sentryDark;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(7, -4.5, 12.5, 6, -snap, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(7, 4.5, 12.5, 6, snap, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = COLORS.sentry;
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    // Eye stalks — angry white eyes with dark pupils tracking forward.
+    for (const side of [-1, 1]) {
+      ctx.strokeStyle = COLORS.sentryDark;
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(9, side * 6);
+      ctx.lineTo(16, side * 9 - 9);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(17, side * 9 - 11, 5.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1a0b2e';
+      ctx.beginPath();
+      ctx.arc(19.4, side * 9 - 11, 2.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (stunned) {
+      ctx.fillStyle = '#ffe9a8';
+      ctx.font = '800 17px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('* * *', 0, -30);
+    }
+    ctx.restore();
   }
 }
 
@@ -296,6 +554,22 @@ function drawFlood(ctx, state, view, timeSeconds) {
     if (px === leftX) ctx.moveTo(px, py); else ctx.lineTo(px, py);
   }
   ctx.stroke();
+  // Lantern-gold reflections shimmering on the water surface.
+  ctx.strokeStyle = 'rgba(255, 214, 110, 0.5)';
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 14; i += 1) {
+    const hash = (i * 2246822519) >>> 0;
+    const rx = leftX + (hash % Math.max(1, rightX - leftX));
+    const ry = surfaceY + 12 + ((hash >> 7) % 46);
+    if (ry > bottomY - 6) continue;
+    const wobble = Math.sin(timeSeconds * 2.6 + i * 1.9) * 5;
+    ctx.beginPath();
+    ctx.moveTo(rx + wobble, ry);
+    ctx.lineTo(rx + wobble + 16 + (hash % 18), ry);
+    ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
   // Rising bubbles.
   ctx.fillStyle = 'rgba(220, 242, 255, 0.55)';
   for (let i = 0; i < 26; i += 1) {
@@ -400,8 +674,15 @@ function drawPlayer(ctx, state, timeSeconds) {
   ctx.ellipse(lanternX, lanternY, 2.6, 4.4 * flicker, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  if (state.sentryInvuln > 0) {
+    ctx.strokeStyle = 'rgba(227, 179, 255, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(px, py - 4, 27 + Math.sin(timeSeconds * 10) * 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   label(ctx, 'YOU', px, py + (topY - 24 - py) * 1.15, 16, '#ffffff',
-    'rgba(194, 78, 14, 0.92)', worldBounds(state));
+    'rgba(143, 2, 29, 0.94)', worldBounds(state));
 }
 
 function drawParticles(ctx, state) {
@@ -433,8 +714,10 @@ function drawExitCompass(ctx, state) {
   if (state.mode === 'win') return; // already there — no arrow needed
   const exitScreenX = ARENA.x + (state.exit.x + 0.5) * CELL_PIXELS - state.camera.x;
   const exitScreenY = ARENA.y + (state.exit.y + 0.5) * CELL_PIXELS - state.camera.y;
-  const inside = exitScreenX > ARENA.x + 30 && exitScreenX < ARENA.x + ARENA.width - 30
-    && exitScreenY > ARENA.y + 30 && exitScreenY < ARENA.y + ARENA.height - 30;
+  // Margin is small: a corner exit door is already visible, and the compass
+  // must never draw on top of the very door it points to.
+  const inside = exitScreenX > ARENA.x + 10 && exitScreenX < ARENA.x + ARENA.width - 10
+    && exitScreenY > ARENA.y + 10 && exitScreenY < ARENA.y + ARENA.height - 10;
   if (inside) return;
   const playerScreenX = ARENA.x + state.player.x * CELL_PIXELS - state.camera.x;
   const playerScreenY = ARENA.y + state.player.y * CELL_PIXELS - state.camera.y;
@@ -468,7 +751,14 @@ function drawPrompt(ctx, state) {
   if (!state.prompt) return;
   const px = Math.max(ARENA.x + 270, Math.min(ARENA.x + ARENA.width - 270,
     ARENA.x + state.player.x * CELL_PIXELS - state.camera.x));
-  const py = Math.max(ARENA.y + 34, ARENA.y + state.player.y * CELL_PIXELS - state.camera.y - 82);
+  // Prompt sits below the keeper when the valve/gate it names is above
+  // them, so the pill never hides the object it is talking about.
+  const targetAbove = (state.valve && !state.valve.used && state.valve.y + 0.5 < state.player.y - 0.4)
+    || (state.gate && !state.gate.open && (state.gate.ay + state.gate.by) / 2 + 0.5 < state.player.y - 0.4);
+  const playerScreenY = ARENA.y + state.player.y * CELL_PIXELS - state.camera.y;
+  const py = targetAbove
+    ? Math.min(ARENA.y + ARENA.height - 34, playerScreenY + 78)
+    : Math.max(ARENA.y + 34, playerScreenY - 82);
   label(ctx, state.prompt, px, py, 20, '#ffffff', 'rgba(20, 80, 92, 0.94)', ARENA_BOUNDS);
 }
 
@@ -495,6 +785,7 @@ export function drawGame(ctx, state, timeSeconds) {
   drawFloorsAndWalls(ctx, state, view);
   drawClickPath(ctx, state);
   drawKeyAndOil(ctx, state, timeSeconds);
+  drawPearls(ctx, state, timeSeconds);
   drawValve(ctx, state, timeSeconds);
   drawGate(ctx, state);
   drawExitDoor(ctx, state, timeSeconds);
@@ -517,6 +808,7 @@ export function drawGame(ctx, state, timeSeconds) {
 
   ctx.save();
   ctx.translate(ARENA.x - state.camera.x + shakeX, ARENA.y - state.camera.y + shakeY);
+  drawSentries(ctx, state, timeSeconds);
   drawPlayer(ctx, state, timeSeconds);
   drawParticles(ctx, state);
   ctx.restore();

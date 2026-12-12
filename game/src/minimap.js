@@ -97,7 +97,20 @@ export function drawMinimap(ctx, state, x, y, width, height, timeSeconds) {
     Math.max(4.5, cell * 0.42), 0, Math.PI * 2);
   ctx.stroke();
 
-  // Player: pulsing orange dot.
+  // Tide sentries: violet dots once their cell is explored — the map warns
+  // you where the patrols are, if you have been there to see them.
+  for (const sentry of state.sentries) {
+    if (explored[cellIndex(maze, sentry.cellX, sentry.cellY)]) {
+      marker(sentry.x - 0.5, sentry.y - 0.5, COLORS.sentry, Math.max(3.4, cell * 0.34));
+    }
+  }
+  for (const pearl of state.pearls) {
+    if (!pearl.taken && explored[cellIndex(maze, pearl.x, pearl.y)]) {
+      marker(pearl.x, pearl.y, '#ffb7dd', Math.max(2.6, cell * 0.26));
+    }
+  }
+
+  // Player: pulsing crimson dot.
   const pulse = 1 + Math.sin(timeSeconds * 5) * 0.22;
   marker(state.player.x - 0.5, state.player.y - 0.5, COLORS.cloak, Math.max(4, cell * 0.38) * pulse);
   ctx.strokeStyle = '#ffffff';
