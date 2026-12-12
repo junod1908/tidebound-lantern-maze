@@ -1,5 +1,11 @@
 # The Sluicekeeper's Escape
 
+[![make.fun · best-maze-game-20261212-1200](https://make.fun/badge/best-maze-game-20261212-1200.svg)](https://make.fun/bounty/best-maze-game-20261212-1200?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
+[![rank](https://make.fun/badge/best-maze-game-20261212-1200/junod1908/tidebound-lantern-maze/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
+[![reward](https://make.fun/badge/best-maze-game-20261212-1200/junod1908/tidebound-lantern-maze/reward.svg)](https://make.fun/bounty/best-maze-game-20261212-1200?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
+
+Entered in the [make.fun best maze game bounty](https://make.fun/bounty/best-maze-game-20261212-1200).
+
 Escape a flooding stone maze as the orange-hooded lantern keeper. Three
 depths, each bigger than the last, each flooding faster. Reach the golden
 EXIT door in every depth to climb into dry morning light.
