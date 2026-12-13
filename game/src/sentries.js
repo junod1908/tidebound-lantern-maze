@@ -1,4 +1,5 @@
-// Tide sentries: violet tide-crabs that patrol the corridors on real maze
+// Sentries: violet tide-crabs that patrol, then hunt up close from Depth 3.
+// Tide sentries patrol the corridors on real maze
 // routes. They are the run's moving hazard — contact steals lantern oil,
 // adds time and knocks the keeper back — so a corridor is never just a
 // corridor: you time your crossing, sprint past, or take the long way round.
@@ -43,6 +44,8 @@ export function placeSentries(maze, rng, start, exit, count, speed, avoidCells =
       legPhase: rng() * Math.PI * 2,
       rng: createRng((cell.x * 73856093) ^ (cell.y * 19349663) ^ 0x5e17),
       stun: 0, // brief pause after a successful steal, so escape is possible
+      hunting: false, // depth 3+: locked onto the keeper, repaths to them
+      repath: 0,
     });
   }
   return sentries;
@@ -62,22 +65,41 @@ function choosePatrolTarget(sentry, maze, gate) {
   sentry.path = bfsPath(maze, sentry.cellX, sentry.cellY, target.x, target.y, gate).slice(1);
 }
 
-// Advance every sentry along its patrol route. Returns nothing; contact with
-// the keeper is judged by the caller so penalties live in one place.
-export function updateSentries(sentries, maze, gate, dt) {
+// Advance every sentry. Patrols walk between random corridor cells; on
+// hunting depths a sentry within `huntRadius` corridor-steps of the keeper
+// locks on instead — it repaths to the keeper's cell twice a second and
+// scuttles faster until the keeper breaks away beyond the radius. Contact
+// is judged by the caller so penalties live in one place.
+export function updateSentries(sentries, maze, gate, dt, player = null, huntRadius = 0, huntSpeed = 1) {
   for (const sentry of sentries) {
-    sentry.legPhase += dt * 11;
+    sentry.legPhase += dt * (sentry.hunting ? 16 : 11);
     if (sentry.stun > 0) {
       sentry.stun -= dt;
+      sentry.hunting = false;
       continue;
     }
-    if (sentry.path.length === 0) choosePatrolTarget(sentry, maze, gate);
+    if (huntRadius > 0 && player) {
+      sentry.repath -= dt;
+      if (sentry.repath <= 0) {
+        sentry.repath = 0.45;
+        const dist = bfsDistances(maze, sentry.cellX, sentry.cellY, gate);
+        const keeperDist = dist[cellIndex(maze, player.cellX, player.cellY)];
+        sentry.hunting = keeperDist >= 0 && keeperDist <= huntRadius;
+        if (sentry.hunting) {
+          sentry.path = bfsPath(maze, sentry.cellX, sentry.cellY,
+            player.cellX, player.cellY, gate).slice(1);
+        }
+      }
+    } else {
+      sentry.hunting = false;
+    }
+    if (sentry.path.length === 0 && !sentry.hunting) choosePatrolTarget(sentry, maze, gate);
     if (sentry.path.length === 0) continue;
     const target = sentry.path[0];
     const dx = target.x + 0.5 - sentry.x;
     const dy = target.y + 0.5 - sentry.y;
     const dist = Math.hypot(dx, dy);
-    const step = sentry.speed * dt;
+    const step = sentry.speed * (sentry.hunting ? huntSpeed : 1) * dt;
     if (dist <= Math.max(step, 0.05)) {
       sentry.x = target.x + 0.5;
       sentry.y = target.y + 0.5;

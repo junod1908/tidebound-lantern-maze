@@ -1,3 +1,4 @@
+// Pickups: placement of the brass key, sluice valve, oil bottles and pearls.
 // Placement of the brass key, the sluice valve, lantern-oil bottles and
 // tide pearls (optional treasure tucked into dead ends and far corners).
 // Key and valve hide in far dead ends, so detouring for them is a real

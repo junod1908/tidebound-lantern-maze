@@ -1,5 +1,6 @@
-// Deterministic seeded random numbers (mulberry32) so a ?seed= run and the
-// staged screenshots always generate the same mazes.
+// RNG: deterministic seeded random numbers (mulberry32) for ?seed= runs.
+// Deterministic seeded random numbers so a ?seed= run always
+// generates the same mazes.
 
 export function createRng(seed) {
   let state = (seed >>> 0) || 1;

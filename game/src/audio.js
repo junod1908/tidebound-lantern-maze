@@ -1,6 +1,7 @@
-// Synthesised WebAudio sounds — no audio files. The context is created on the
-// first user input (browser autoplay rules) and every sound is a short tone
-// or filtered noise burst shaped by an envelope.
+// Audio: synthesised WebAudio cues for every event — no audio files.
+// The context is created on the first user input (browser autoplay rules);
+// each cue is a short tone or filtered noise burst shaped by an envelope,
+// from pearl-streak chimes that climb to the sentry-close warning.
 
 export function createAudio() {
   let ctx = null;
@@ -71,9 +72,27 @@ export function createAudio() {
     valveTurn() { tone(300, 0.4, { type: 'square', slideTo: 520, gain: 0.04 }); noise(0.7, { freq: 1600, gain: 0.08, delay: 0.15 }); },
     warningBell() { tone(1046, 0.5, { gain: 0.08 }); tone(1568, 0.4, { gain: 0.04 }); },
     deadEndThud() { tone(90, 0.22, { slideTo: 55, gain: 0.14 }); },
+    // Still-air echo: a soft hollow knock and its return, quieter and
+    // slower when the dead end is two cells off — heard before it is seen.
+    deadEndEcho(dist = 1) {
+      const gain = dist === 1 ? 0.075 : 0.045;
+      const gap = dist === 1 ? 0.16 : 0.26;
+      tone(196, 0.18, { type: 'triangle', slideTo: 147, gain });
+      tone(147, 0.24, { type: 'triangle', slideTo: 110, gain: gain * 0.65, delay: gap });
+      noise(0.12, { freq: 420, gain: gain * 0.5 });
+    },
     doorOpen() { [523, 659, 784].forEach((f, i) => tone(f, 0.3, { type: 'triangle', gain: 0.1, delay: i * 0.1 })); },
     fanfare() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, 0.42, { type: 'triangle', gain: 0.12, delay: i * 0.16 })); },
-    pearlPickup() { [1318, 1760, 2349].forEach((f, i) => tone(f, 0.16, { type: 'sine', gain: 0.09, delay: i * 0.06 })); },
+    pearlPickup(streak = 1) {
+      // The chime climbs a step with every chained pearl.
+      const lift = Math.pow(2, Math.min(6, streak - 1) / 6);
+      [1318, 1760, 2349].forEach((f, i) => tone(f * lift, 0.16, { type: 'sine', gain: 0.09, delay: i * 0.06 }));
+    },
+    streakBonus() { [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.2, { type: 'triangle', gain: 0.1, delay: i * 0.07 })); },
+    depthChime() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.34, { type: 'triangle', gain: 0.1, delay: i * 0.09 })); },
+    sentryWarn() { tone(988, 0.11, { type: 'square', gain: 0.045 }); tone(740, 0.13, { type: 'square', gain: 0.045, delay: 0.12 }); },
+    lowOil() { tone(440, 0.18, { type: 'triangle', gain: 0.09 }); tone(440, 0.18, { type: 'triangle', gain: 0.09, delay: 0.24 }); },
+    currentSplash() { noise(0.3, { freq: 1400, gain: 0.1 }); tone(330, 0.22, { slideTo: 180, gain: 0.05 }); },
     sentryHit() { noise(0.25, { freq: 700, gain: 0.16 }); tone(196, 0.3, { type: 'sawtooth', slideTo: 82, gain: 0.1 }); },
     ambientDrip() { tone(1400 + Math.random() * 600, 0.09, { slideTo: 700, gain: 0.018 }); },
   };

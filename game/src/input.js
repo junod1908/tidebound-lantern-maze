@@ -1,4 +1,4 @@
-// Keyboard and pointer input. Held keys give a movement vector; one-shot
+// Input: keyboard and pointer, held keys plus queued one-shot presses. Held keys give a movement vector; one-shot
 // presses (interact, mute, restart, pause) and clicks are queued so a press
 // between frames is never lost. Clicks are reported in logical 1280x720
 // coordinates, converted by the callback the boot code supplies.

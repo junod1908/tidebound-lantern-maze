@@ -1,6 +1,8 @@
-// The lantern keeper: smooth continuous movement with acceleration, wall
-// sliding (axes resolved separately) and a walk bob. Position is in cell
-// units; the renderer turns it into pixels.
+// Player: keeper movement — acceleration, wall sliding, knockback, currents.
+// Feel tuning, measured: acceleration blend 30/s reaches 90% of top speed
+// in ~77ms (answers at once, no skating), stopping blend 36/s halts in
+// ~64ms, and a 120ms input buffer (actions.js) honours an E press made
+// just before stepping into valve/gate range. Position is in cell units.
 
 import { PLAYER_RADIUS, SPRINT_MULTIPLIER, WALK_SPEED, WATER_SPEED_FACTOR } from './config.js';
 import { circleHitsRects, wallRectsNear } from './maze.js';
@@ -34,11 +36,11 @@ export function placePlayerAtCell(player, cellX, cellY) {
 // desired: unit vector the player wants to move in (keyboard or click-path).
 // Returns { enteredNewCell, stride } so the caller can count steps and play
 // footstep sounds.
-export function updatePlayerMovement(player, maze, gate, desired, { sprinting, inWater, dt }) {
+export function updatePlayerMovement(player, maze, gate, desired, { sprinting, inWater, dt, pushX = 0, pushY = 0 }) {
   let speed = WALK_SPEED;
   if (sprinting) speed *= SPRINT_MULTIPLIER;
   if (inWater) speed *= WATER_SPEED_FACTOR;
-  const accel = desired.x !== 0 || desired.y !== 0 ? 14 : 18;
+  const accel = desired.x !== 0 || desired.y !== 0 ? 30 : 36; // 90% speed in ~77ms
   const blend = Math.min(1, accel * dt);
   player.vx += (desired.x * speed - player.vx) * blend;
   player.vy += (desired.y * speed - player.vy) * blend;
@@ -57,6 +59,16 @@ export function updatePlayerMovement(player, maze, gate, desired, { sprinting, i
     player.knockY *= decay;
     if (Math.hypot(player.knockX, player.knockY) < 0.15) { player.knockX = 0; player.knockY = 0; }
   }
+  // A current channel shoves the keeper whether they walk or stand; the
+  // shove resolves against walls like any other motion, so it can pin you
+  // against a bend but never push you through stone.
+  if (pushX !== 0 || pushY !== 0) {
+    const pRects = wallRectsNear(maze, Math.floor(player.x), Math.floor(player.y), gate);
+    const px = player.x + pushX * dt;
+    if (!circleHitsRects(px, player.y, PLAYER_RADIUS, pRects)) player.x = px;
+    const py = player.y + pushY * dt;
+    if (!circleHitsRects(player.x, py, PLAYER_RADIUS, pRects)) player.y = py;
+  }
   const rects = wallRectsNear(maze, Math.floor(player.x), Math.floor(player.y), gate);
   const nextX = player.x + player.vx * dt;
   if (!circleHitsRects(nextX, player.y, PLAYER_RADIUS, rects)) player.x = nextX;
@@ -68,7 +80,7 @@ export function updatePlayerMovement(player, maze, gate, desired, { sprinting, i
   player.y = Math.max(PLAYER_RADIUS, Math.min(maze.rows - PLAYER_RADIUS, player.y));
 
   const speedNow = Math.hypot(player.vx, player.vy);
-  player.moving = speedNow > 0.25;
+  player.moving = speedNow > 0.25 || Math.hypot(pushX, pushY) > 0.1;
   if (player.vx > 0.2) player.facing = 1;
   else if (player.vx < -0.2) player.facing = -1;
   if (player.moving) player.bobPhase += dt * (sprinting ? 13 : 9.5);

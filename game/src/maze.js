@@ -1,6 +1,9 @@
-// Maze generation (seeded recursive backtracker + a little braiding so there
-// is more than one route), breadth-first distances/paths, dead-end finding,
-// shortcut-gate placement and wall geometry for collision.
+// Maze: seeded generation, BFS paths, gate placement and wall geometry.
+// Generation is a recursive backtracker + a little braiding so there
+// is more than one route), breadth-first distances/paths, dead-end finding
+// (plus the two-cell still-air warning that telegraphs one before you
+// commit), shortcut-gate placement — brass key gate and valve sluice gate,
+// two independent alternative routes — and wall geometry for collision.
 
 import { randomInt, shuffleInPlace } from './rng.js';
 
@@ -75,8 +78,11 @@ export function cellDegree(maze, x, y) {
   return degree;
 }
 
+// `gate` may be one gate, an array of gates (brass + sluice), or null.
 function gateConnects(gate, x, y, nx, ny) {
-  if (!gate || !gate.open) return false;
+  if (!gate) return false;
+  if (Array.isArray(gate)) return gate.some((g) => gateConnects(g, x, y, nx, ny));
+  if (!gate.open) return false;
   return (
     (gate.ax === x && gate.ay === y && gate.bx === nx && gate.by === ny) ||
     (gate.bx === x && gate.by === y && gate.ax === nx && gate.ay === ny)
@@ -112,7 +118,10 @@ export function bfsDistances(maze, startX, startY, gate = null) {
   return dist;
 }
 
-export function bfsPath(maze, startX, startY, goalX, goalY, gate = null) {
+// With `allowed` (a Uint8Array mask), the search may only step on allowed
+// cells — click-to-walk uses the explored mask, so a click can never route
+// the keeper through corridors they have not actually found yet.
+export function bfsPath(maze, startX, startY, goalX, goalY, gate = null, allowed = null) {
   if (startX === goalX && startY === goalY) return [{ x: startX, y: startY }];
   const prev = new Int32Array(maze.cols * maze.rows).fill(-2);
   const queue = [{ x: startX, y: startY }];
@@ -122,6 +131,7 @@ export function bfsPath(maze, startX, startY, goalX, goalY, gate = null) {
     for (const next of openNeighbours(maze, current.x, current.y, gate)) {
       const idx = cellIndex(maze, next.x, next.y);
       if (prev[idx] !== -2) continue;
+      if (allowed && !allowed[idx]) continue;
       prev[idx] = cellIndex(maze, current.x, current.y);
       if (next.x === goalX && next.y === goalY) {
         const path = [];
@@ -146,6 +156,39 @@ export function deadEndCells(maze) {
     }
   }
   return result;
+}
+
+// Openings counting any gate that is already open — a dead end whose back
+// wall has been gated open is a through-route, not a dead end any more.
+export function effectiveDegree(maze, x, y, gate = null) {
+  return openNeighbours(maze, x, y, gate).length;
+}
+
+// Still-air telegraph: the nearest true dead end within two corridor steps
+// of (x, y), reached through open passages, or null. The keeper feels it
+// before committing — lantern flicker, dust motes hanging in the mouth of
+// the corridor, a faint echo — instead of learning only on arrival. The
+// cell the keeper stands in never warns (that thud already landed), and
+// the caller filters out the start/exit cells.
+export function deadEndWarning(maze, x, y, gate = null) {
+  const seen = new Set([cellIndex(maze, x, y)]);
+  let frontier = [{ x, y }];
+  for (let dist = 1; dist <= 2; dist += 1) {
+    const next = [];
+    for (const cell of frontier) {
+      for (const nb of openNeighbours(maze, cell.x, cell.y, gate)) {
+        const idx = cellIndex(maze, nb.x, nb.y);
+        if (seen.has(idx)) continue;
+        seen.add(idx);
+        if (effectiveDegree(maze, nb.x, nb.y, gate) === 1) {
+          return { x: nb.x, y: nb.y, dist, viaX: cell.x, viaY: cell.y };
+        }
+        next.push(nb);
+      }
+    }
+    frontier = next;
+  }
+  return null;
 }
 
 // The keeper starts low in the maze and escapes UP: the flood rises from
@@ -174,12 +217,19 @@ export function chooseStartAndExit(maze, rng) {
   return { start, exit, routeLength: best };
 }
 
-// The brass gate sits in a wall whose two sides are far apart on foot, so
-// unlocking it is a genuine shortcut; the long way round stays open.
-export function placeShortcutGate(maze, rng, start, exit) {
+// A shortcut gate sits in a wall whose two sides are far apart on foot, so
+// opening it is a genuine alternative route; the long way round stays open.
+// Called twice per depth: the brass gate (key) and the sluice gate (valve).
+// `exclude` is the other gate — never the same wall, and preferably a
+// different part of the maze, so the two routes really are alternatives
+// rather than two doors into the same corridor.
+export function placeShortcutGate(maze, rng, start, exit, { exclude = null, targetFraction = 0.22, via = null } = {}) {
   const fromStart = bfsDistances(maze, start.x, start.y);
   const fromExit = bfsDistances(maze, exit.x, exit.y);
   const direct = fromStart[cellIndex(maze, exit.x, exit.y)];
+  const sameWall = (x, y, nx, ny) => exclude
+    && ((exclude.ax === x && exclude.ay === y && exclude.bx === nx && exclude.by === ny)
+      || (exclude.bx === x && exclude.by === y && exclude.ax === nx && exclude.ay === ny));
   const candidates = [];
   for (let y = 0; y < maze.rows; y += 1) {
     for (let x = 0; x < maze.cols; x += 1) {
@@ -188,6 +238,7 @@ export function placeShortcutGate(maze, rng, start, exit) {
         const ny = y + dir.dy;
         if (!insideMaze(maze, nx, ny)) continue;
         if (!(maze.walls[cellIndex(maze, x, y)] & dir.bit)) continue;
+        if (sameWall(x, y, nx, ny)) continue;
         const viaGate = Math.min(
           fromStart[cellIndex(maze, x, y)] + 1 + fromExit[cellIndex(maze, nx, ny)],
           fromStart[cellIndex(maze, nx, ny)] + 1 + fromExit[cellIndex(maze, x, y)],
@@ -199,11 +250,44 @@ export function placeShortcutGate(maze, rng, start, exit) {
   }
   if (candidates.length === 0) return null;
   // Prefer a solid but not route-deleting shortcut (about a fifth of the
-  // walk), so the key detour is tempting without making the long way silly.
-  const targetSaving = direct * 0.22;
-  shuffleInPlace(rng, candidates);
-  candidates.sort((a, b) => Math.abs(a.saving - targetSaving) - Math.abs(b.saving - targetSaving));
-  const chosen = candidates[0];
+  // walk), so the detour is tempting without making the long way silly.
+  // When excluding the other gate, first try candidates at least five
+  // cells away from it; only relax if the maze offers nothing else.
+  let pool = candidates;
+  if (exclude) {
+    const far = candidates.filter((c) => Math.hypot(
+      (c.ax + c.bx - exclude.ax - exclude.bx) / 2,
+      (c.ay + c.by - exclude.ay - exclude.by) / 2,
+    ) >= 5);
+    if (far.length > 0) pool = far;
+  }
+  const targetSaving = direct * targetFraction;
+  shuffleInPlace(rng, pool);
+  if (via) {
+    // Sluice gate: prefer the wall that best rewards the valve detour
+    // itself — start -> valve -> through this gate -> exit, net against
+    // the direct walk — among solid-but-not-route-deleting savings. The
+    // valve sits in a far dead end, so the detour rarely pays from the
+    // entrance; this placement makes it pay as often as the maze allows
+    // and always shortens the onward route once opened.
+    const fromVia = bfsDistances(maze, via.x, via.y);
+    const toVia = fromStart[cellIndex(maze, via.x, via.y)];
+    const viaToExitClosed = fromVia[cellIndex(maze, exit.x, exit.y)];
+    for (const c of pool) {
+      const through = Math.min(
+        fromVia[cellIndex(maze, c.ax, c.ay)] + 1 + fromExit[cellIndex(maze, c.bx, c.by)],
+        fromVia[cellIndex(maze, c.bx, c.by)] + 1 + fromExit[cellIndex(maze, c.ax, c.ay)],
+      );
+      c.viaNet = direct - (toVia + Math.min(viaToExitClosed, through));
+    }
+    const solid = pool.filter((c) => c.saving >= 8 && c.saving <= direct * 0.35);
+    if (solid.length > 0) pool = solid;
+    pool.sort((a, b) => (b.viaNet - a.viaNet)
+      || (Math.abs(a.saving - targetSaving) - Math.abs(b.saving - targetSaving)));
+  } else {
+    pool.sort((a, b) => Math.abs(a.saving - targetSaving) - Math.abs(b.saving - targetSaving));
+  }
+  const chosen = pool[0];
   return { ax: chosen.ax, ay: chosen.ay, bx: chosen.bx, by: chosen.by, open: false, saving: chosen.saving };
 }
 

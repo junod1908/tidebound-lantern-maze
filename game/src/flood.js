@@ -1,3 +1,4 @@
+// Flood: the rising water surface that climbs from below.
 // The rising flood: a water surface (in cell rows, measured from the top of
 // the maze) that climbs from below. Wading slows you and burns oil faster;
 // staying fully under too long sweeps you back to the depth entrance.

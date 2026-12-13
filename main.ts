@@ -1,10 +1,11 @@
-// Tidebound Lantern — escape the flooding maze (see README.md).
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
+// The Sluicekeeper's Escape — escape the flooding maze (see README.md).
+// A working best-maze-game-20261212-1200 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
 // screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
 // judge reads, with the vendored make.fun library. The game: a crimson-hooded sluicekeeper escapes
-// five flooding stone depths, dodging violet tide sentries that steal lantern oil, gathering tide
+// five flooding depths, each with its own stone and water, dodging violet tide sentries that steal
+// lantern oil (and hunt from depth 4), fighting current channels from depth 3, gathering tide
 // pearls, opening a brass-key gate and turning sluice valves, with a map that fills as you explore.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
